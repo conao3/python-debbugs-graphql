@@ -1,4 +1,12 @@
-# debbugs-graphql
+<p align="center"><img src="docs/assets/banner.png" alt="debbugs-graphql: Query Debbugs bug reports with a GraphQL API" width="880"></p>
+
+<p align="center"><strong>Query Debbugs bug reports with a GraphQL API</strong></p>
+
+<p align="center"><a href="LICENSE"><img src="https://img.shields.io/github/license/conao3/python-debbugs-graphql" alt="License"></a> <a href="https://github.com/conao3/python-debbugs-graphql/stargazers"><img src="https://img.shields.io/github/stars/conao3/python-debbugs-graphql?style=flat" alt="GitHub stars"></a></p>
+
+<p align="center"><a href="#installation">Installation</a> | <a href="#usage">Usage</a> | <a href="#example-queries">Example Queries</a> | <a href="#license">License</a></p>
+
+<h1>debbugs-graphql</h1>
 
 A GraphQL API server for the Debbugs bug tracking system. This project provides a modern GraphQL interface to query bug information from Debbugs instances like debbugs.gnu.org.
 
