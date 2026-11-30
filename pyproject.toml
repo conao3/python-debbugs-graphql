@@ -12,8 +12,8 @@ classifiers = [
 ]
 requires-python = ">=3.11"
 dependencies = [
-    "strawberry-graphql[fastapi]~=0.341.2",
-    "uvicorn~=0.54.0",
+    "strawberry-graphql[fastapi]~=0.341.3",
+    "uvicorn~=0.55.0",
     "requests~=2.34.2",
     "jinja2~=3.1.6",
 ]
