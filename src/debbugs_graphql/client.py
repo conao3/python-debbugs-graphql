@@ -1,32 +1,31 @@
 import json
 from typing import Any
-import requests
+from xml.etree import ElementTree as ET
+
 import jinja2
-import xml.etree.ElementTree
+import requests
+from pydantic import ValidationError
 
 from . import types
 
+_SOAP = "{http://schemas.xmlsoap.org/soap/envelope/}"
+_XSI = "{http://www.w3.org/2001/XMLSchema-instance}"
+_REQUEST_TIMEOUT = 15
+_MAX_BUG_NUMBER = 2**31 - 1
+_LIST_FIELDS = {"fixed_versions", "found_versions", "tags", "fixed_date", "found_date"}
+_REQUIRED_TEXT_FIELDS = {
+    "done",
+    "location",
+    "msgid",
+    "originator",
+    "package",
+    "pending",
+    "severity",
+    "source",
+    "subject",
+}
 
-jinja_env = jinja2.Environment(autoescape=True)
-
-
-class Client:
-    def __init__(self):
-        self.url = "https://debbugs.gnu.org/cgi/soap.cgi"
-        self.headers = {
-            'content-type': 'text/xml; charset=utf-8',
-            'SOAPAction': 'Debbugs/SOAP',
-        }
-
-    def get_status(self, bugnumber: int) -> types.Status:
-        res = self.get_statuses([bugnumber])
-        if not res:
-            raise Exception("No such bug")
-
-        return res[0]
-
-    def get_statuses(self, bugnumbers: list[int]) -> list[types.Status]:
-        tmpl = jinja_env.from_string("""\
+_STATUS_REQUEST = jinja2.Environment(autoescape=True).from_string("""\
 <?xml version="1.0" encoding="UTF-8"?>
 <soap:Envelope
     soapenc:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/"
@@ -48,29 +47,123 @@ class Client:
 </soap:Body>
 </soap:Envelope>
 """)
-        body = tmpl.render(bugnumbers=bugnumbers)
-        res = requests.post(self.url, data=body, headers=self.headers)
-        print(res.text)
-        if not res.ok:
-            raise Exception(res.text)
 
-        root = xml.etree.ElementTree.fromstring(res.text)
-        values = root.findall('{http://schemas.xmlsoap.org/soap/envelope/}Body/{urn:Debbugs/SOAP}get_statusResponse/*/{urn:Debbugs/SOAP}item/{urn:Debbugs/SOAP}value')
 
-        prefix_len = len('{urn:Debbugs/SOAP}')
-        keys = list(types.Status.__fields__.keys())
-        ret: list[types.Status] = []
-        for val in values:
-            attrs: dict[str, Any] = {}
-            rest_attrs = {}
-            for attr in val:
-                if attr.tag[prefix_len:] in keys:
-                    attrs[attr.tag[prefix_len:]] = attr.text
-                else:
-                    rest_attrs[attr.tag[prefix_len:]] = attr.text
+class DebbugsError(Exception):
+    """An error while requesting status from the Debbugs SOAP service."""
 
-            ret.append(types.Status(**attrs, rest_attrs=json.dumps(rest_attrs)))
 
-        return ret
+class BugNotFoundError(DebbugsError):
+    """The Debbugs SOAP service did not return a requested bug."""
+
+
+def _is_nil(element: ET.Element) -> bool:
+    return element.get(f"{_XSI}nil") in ("true", "1")
+
+
+def _decode_status(element: ET.Element) -> types.Status:
+    fields: dict[str, Any] = {}
+    extra: dict[str, str | None] = {}
+    for field in element:
+        name = field.tag.rsplit("}", 1)[-1]
+        nil = _is_nil(field)
+        value = None if nil else field.text
+        if name not in types.Status.model_fields or name == "rest_attrs":
+            extra[name] = value
+        elif nil:
+            fields[name] = "" if name in _REQUIRED_TEXT_FIELDS else None
+        elif name in _LIST_FIELDS:
+            if len(field):
+                fields[name] = [
+                    item.text.strip()
+                    for item in field
+                    if not _is_nil(item) and item.text and item.text.strip()
+                ]
+            else:
+                fields[name] = (value or "").split()
+        elif name in _REQUIRED_TEXT_FIELDS:
+            fields[name] = value or ""
+        else:
+            fields[name] = value
+
+    # Derive legacy fields only when the tracker does not supply a value.
+    for legacy, current in (("id", "bug_num"), ("log_modified", "last_modified")):
+        if fields.get(legacy) in (None, "") and current in fields:
+            fields[legacy] = fields[current]
+
+    return types.Status(**fields, rest_attrs=json.dumps(extra))
+
+
+class Client:
+    def __init__(self):
+        self.url = "https://debbugs.gnu.org/cgi/soap.cgi"
+        self.headers = {
+            "content-type": "text/xml; charset=utf-8",
+            "SOAPAction": "Debbugs/SOAP",
+        }
+
+    def get_status(self, bugnumber: int) -> types.Status:
+        for status in self.get_statuses([bugnumber]):
+            if status.bug_num == bugnumber:
+                return status
+        raise BugNotFoundError("No such bug")
+
+    def get_statuses(self, bugnumbers: list[int]) -> list[types.Status]:
+        """Return available statuses in tracker response order."""
+        if any(
+            type(number) is not int or not 1 <= number <= _MAX_BUG_NUMBER
+            for number in bugnumbers
+        ):
+            raise ValueError("Bug numbers must be positive 32-bit integers")
+        if not bugnumbers:
+            return []
+
+        payload = _STATUS_REQUEST.render(bugnumbers=bugnumbers)
+        try:
+            response = requests.post(
+                self.url, data=payload, headers=self.headers, timeout=_REQUEST_TIMEOUT
+            )
+        except requests.Timeout:
+            raise DebbugsError("Debbugs request timed out") from None
+        except requests.RequestException:
+            raise DebbugsError("Could not reach Debbugs") from None
+
+        if not response.ok:
+            raise DebbugsError(f"Debbugs returned HTTP {response.status_code}")
+
+        try:
+            root = ET.fromstring(response.content)
+        except (ET.ParseError, LookupError):
+            raise DebbugsError("Debbugs returned invalid XML") from None
+
+        body = root.find(f"{_SOAP}Body") if root.tag == f"{_SOAP}Envelope" else None
+        if body is None:
+            raise DebbugsError("Debbugs returned an invalid SOAP envelope")
+        if body.find(f"{_SOAP}Fault") is not None:
+            raise DebbugsError("Debbugs reported a SOAP fault")
+        status_response = body.find("{*}get_statusResponse")
+        if status_response is None:
+            raise DebbugsError("Debbugs returned an unexpected SOAP response")
+
+        # A valid but empty map means no matches. A malformed item is a protocol error.
+        statuses = []
+        try:
+            for item in status_response.findall("*/{*}item"):
+                if _is_nil(item):
+                    continue
+                value = item.find("{*}value")
+                if value is None:
+                    raise DebbugsError("Debbugs returned an invalid SOAP status item")
+                if not _is_nil(value):
+                    statuses.append(_decode_status(value))
+        except ValidationError:
+            raise DebbugsError("Debbugs returned invalid bug status data") from None
+        return statuses
+
+    def get_status_results(self, bugnumbers: list[int]) -> list[types.Status | None]:
+        """Return one result per requested number, preserving order and duplicates."""
+        by_number = {status.bug_num: status for status in self.get_statuses(bugnumbers)}
+        return [by_number.get(number) for number in bugnumbers]
+
 
 client = Client()

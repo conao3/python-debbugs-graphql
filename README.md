@@ -16,7 +16,7 @@ debbugs-graphql wraps the Debbugs SOAP API with a GraphQL layer, making it easie
 
 ## Features
 
-- Query single or multiple bug statuses in one request
+- Query single or multiple bug statuses in one request, with optional position-matched results
 - Full bug metadata including severity, tags, versions, and more
 - Interactive GraphQL playground at `/graphql`
 - Type-safe schema with Pydantic models
@@ -87,6 +87,25 @@ query {
 }
 ```
 
+The existing `statuses` field returns available bugs in the tracker's response order.
+When positions matter, use `statusResults` instead. It returns one entry per supplied bug
+number in input order, repeats entries for duplicate numbers, and returns `null` for
+numbers the tracker did not return:
+
+```graphql
+query {
+  statusResults(bugnumbers: [12345, 12346, 12345]) {
+    bugNum
+    subject
+  }
+}
+```
+
+An empty batch returns `[]` without contacting Debbugs. Bug numbers must be positive
+32-bit integers. `status` still reports an error if the tracker does not return the
+requested bug. Upstream failures are reported as errors, not as missing bugs.
+SOAP requests use a 15-second connection and read timeout.
+
 ## Available Fields
 
 The `Status` type includes:
@@ -114,6 +133,12 @@ The `Status` type includes:
 | `summary` | Arbitrary summary text |
 | `fixedVersions` | Versions where the bug is fixed |
 | `foundVersions` | Versions where the bug was found |
+
+## Testing
+
+After installing the development dependencies, run `python -m pytest` from the
+repository root. The tests use synthetic SOAP responses and send GraphQL requests to
+the app in-process; they do not contact a Debbugs server.
 
 ## License
 

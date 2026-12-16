@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<soap:Envelope
+    xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/"
+    xmlns:d="urn:Debbugs/SOAP"
+    xmlns:t="urn:Debbugs/SOAP/TYPES"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <soap:Body>
+    <d:get_statusResponse>
+      <d:return>
+        <d:item>
+          <d:key>42</d:key>
+          <d:value>
+            <d:bug_num>42</d:bug_num>
+            <d:archived>0</d:archived>
+            <d:date>1700000000</d:date>
+            <d:last_modified>1700000100</d:last_modified>
+            <d:done />
+            <d:location>db-h</d:location>
+            <d:msgid>&lt;42@example.test&gt;</d:msgid>
+            <d:originator>Example Reporter</d:originator>
+            <d:package>example</d:package>
+            <d:pending>pending</d:pending>
+            <d:severity>normal</d:severity>
+            <d:source>example</d:source>
+            <d:subject>Example fix: café &amp; tea</d:subject>
+            <d:owner xsi:nil="true" />
+            <d:tags>patch  confirmed</d:tags>
+            <d:fixed_versions />
+            <d:found_versions>
+              <t:item>example/1.2</t:item>
+              <t:item>example/1.3</t:item>
+            </d:found_versions>
+            <d:fixed_date><t:item>1700000001</t:item></d:fixed_date>
+            <t:future_field>metadata</t:future_field>
+          </d:value>
+        </d:item>
+        <item>
+          <key>7</key>
+          <value>
+            <bug_num>7</bug_num>
+            <archived>1</archived>
+            <date>1700000200</date>
+            <last_modified>1700000300</last_modified>
+            <done>Example Maintainer</done>
+            <location>archive</location>
+            <msgid>&lt;7@example.test&gt;</msgid>
+            <originator>Example Reporter</originator>
+            <package>another-example</package>
+            <pending>done</pending>
+            <severity>minor</severity>
+            <source>another-example</source>
+            <subject>Another example</subject>
+            <tags xsi:nil="1" />
+            <id>7</id>
+            <log_modified>1700000250</log_modified>
+          </value>
+        </item>
+        <item><key>404</key><value xsi:nil="true" /></item>
+      </d:return>
+    </d:get_statusResponse>
+  </soap:Body>
+</soap:Envelope>

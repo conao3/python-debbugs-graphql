@@ -1,6 +1,6 @@
+import fastapi
 import strawberry
 import strawberry.fastapi
-import fastapi
 
 from . import schema_graphql
 
