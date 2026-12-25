@@ -1,3 +1,5 @@
+import base64
+import binascii
 import json
 from typing import Any
 from xml.etree import ElementTree as ET
@@ -61,13 +63,24 @@ def _is_nil(element: ET.Element) -> bool:
     return element.get(f"{_XSI}nil") in ("true", "1")
 
 
+def _text(element: ET.Element) -> str | None:
+    """Return element text, decoding the base64 Debbugs uses for non-ASCII strings."""
+    xsi_type = element.get(f"{_XSI}type", "").rsplit(":", 1)[-1]
+    if xsi_type == "base64Binary" and element.text:
+        compact = "".join(element.text.split())
+        return base64.b64decode(compact, validate=True).decode(
+            "utf-8", errors="replace"
+        )
+    return element.text
+
+
 def _decode_status(element: ET.Element) -> types.Status:
     fields: dict[str, Any] = {}
     extra: dict[str, str | None] = {}
     for field in element:
         name = field.tag.rsplit("}", 1)[-1]
         nil = _is_nil(field)
-        value = None if nil else field.text
+        value = None if nil else _text(field)
         if name not in types.Status.model_fields or name == "rest_attrs":
             extra[name] = value
         elif nil:
@@ -75,9 +88,9 @@ def _decode_status(element: ET.Element) -> types.Status:
         elif name in _LIST_FIELDS:
             if len(field):
                 fields[name] = [
-                    item.text.strip()
+                    text
                     for item in field
-                    if not _is_nil(item) and item.text and item.text.strip()
+                    if not _is_nil(item) and (text := (_text(item) or "").strip())
                 ]
             else:
                 fields[name] = (value or "").split()
@@ -133,7 +146,7 @@ class Client:
 
         try:
             root = ET.fromstring(response.content)
-        except (ET.ParseError, LookupError):
+        except (ET.ParseError, LookupError, ValueError):
             raise DebbugsError("Debbugs returned invalid XML") from None
 
         body = root.find(f"{_SOAP}Body") if root.tag == f"{_SOAP}Envelope" else None
@@ -156,7 +169,7 @@ class Client:
                     raise DebbugsError("Debbugs returned an invalid SOAP status item")
                 if not _is_nil(value):
                     statuses.append(_decode_status(value))
-        except ValidationError:
+        except (ValidationError, binascii.Error, ValueError):
             raise DebbugsError("Debbugs returned invalid bug status data") from None
         return statuses
 

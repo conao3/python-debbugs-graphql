@@ -1,3 +1,4 @@
+import base64
 import json
 from xml.etree import ElementTree as ET
 
@@ -9,6 +10,7 @@ from debbugs_graphql.client import BugNotFoundError, Client, DebbugsError
 SOAP = "{http://schemas.xmlsoap.org/soap/envelope/}"
 SOAP_ENCODING = "{http://schemas.xmlsoap.org/soap/encoding/}"
 DEBBUGS = "{urn:Debbugs/SOAP}"
+XSI = "http://www.w3.org/2001/XMLSchema-instance"
 
 
 def soap_body(content):
@@ -45,6 +47,41 @@ def test_request_and_response_shapes(mock_post, soap_response, capsys):
     assert array is not None
     assert array.get(f"{SOAP_ENCODING}arrayType") == "xsd:int[3]"
     assert [bug.text for bug in array] == ["7", "42", "404"]
+
+
+@pytest.mark.parametrize("prefix", ["xsd:", "xs:", ""])
+def test_base64_values_are_decoded(prefix, mock_post, soap_response):
+    def encoded(name, value):
+        text = base64.b64encode(value).decode()
+        return f'<{name} xsi:type="{prefix}base64Binary">{text}</{name}>'
+
+    content = soap_response.decode()
+    for plain, replacement in (
+        (
+            "<d:originator>Example Reporter</d:originator>",
+            encoded("d:originator", "Zoë <zoe@example.test>".encode()),
+        ),
+        ('<d:owner xsi:nil="true" />', encoded("d:owner", b"caf\xe9")),
+        (
+            "<d:tags>patch  confirmed</d:tags>",
+            encoded("d:tags", "patch café".encode()),
+        ),
+        ("<t:item>example/1.2</t:item>", encoded("t:item", "é/1.2".encode())),
+        (
+            "<t:future_field>metadata</t:future_field>",
+            encoded("t:future_field", "métadata".encode()),
+        ),
+    ):
+        assert plain in content
+        content = content.replace(plain, replacement)
+    mock_post(content.encode())
+
+    status = Client().get_status(42)
+    assert status.originator == "Zoë <zoe@example.test>"
+    assert status.owner == "caf\N{REPLACEMENT CHARACTER}"
+    assert status.tags == ["patch", "café"]
+    assert status.found_versions == ["é/1.2", "example/1.3"]
+    assert json.loads(status.rest_attrs) == {"future_field": "métadata"}
 
 
 def test_single_status_selects_requested_number(mock_post, soap_response):
@@ -98,6 +135,11 @@ def test_invalid_bug_numbers_do_not_call_tracker(number, mock_post):
             "Debbugs returned invalid XML",
         ),
         (
+            b'<?xml version="1.0" encoding="shift_jis"?><root />',
+            200,
+            "Debbugs returned invalid XML",
+        ),
+        (
             soap_body(
                 "<get_statusResponse><return><item><key>42</key></item></return>"
                 "</get_statusResponse>"
@@ -120,6 +162,33 @@ def test_invalid_bug_numbers_do_not_call_tracker(number, mock_post):
             soap_body(
                 "<get_statusResponse><return><item><value><subject>private error detail"
                 "</subject></value></item></return></get_statusResponse>"
+            ),
+            200,
+            "Debbugs returned invalid bug status data",
+        ),
+        (
+            soap_body(
+                f'<get_statusResponse xmlns:xsi="{XSI}"><return><item><value>'
+                '<subject xsi:type="xsd:base64Binary">A</subject>'
+                "</value></item></return></get_statusResponse>"
+            ),
+            200,
+            "Debbugs returned invalid bug status data",
+        ),
+        (
+            soap_body(
+                f'<get_statusResponse xmlns:xsi="{XSI}"><return><item><value>'
+                '<subject xsi:type="xsd:base64Binary">café</subject>'
+                "</value></item></return></get_statusResponse>"
+            ),
+            200,
+            "Debbugs returned invalid bug status data",
+        ),
+        (
+            soap_body(
+                f'<get_statusResponse xmlns:xsi="{XSI}"><return><item><value>'
+                '<subject xsi:type="xsd:base64Binary">!@#$</subject>'
+                "</value></item></return></get_statusResponse>"
             ),
             200,
             "Debbugs returned invalid bug status data",
