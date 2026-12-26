@@ -74,6 +74,19 @@ def _text(element: ET.Element) -> str | None:
     return element.text
 
 
+def _map_items(status_response: ET.Element) -> list[ET.Element]:
+    """Return the status map items, rejecting any other content in the map."""
+    items = []
+    for status_map in status_response:
+        content = [status_map.text, *(item.tail for item in status_map)]
+        if any(text and text.strip() for text in content) or any(
+            item.tag.rsplit("}", 1)[-1] != "item" for item in status_map
+        ):
+            raise DebbugsError("Debbugs returned an invalid SOAP status map")
+        items.extend(status_map)
+    return items
+
+
 def _decode_status(element: ET.Element) -> types.Status:
     fields: dict[str, Any] = {}
     extra: dict[str, str | None] = {}
@@ -158,10 +171,10 @@ class Client:
         if status_response is None:
             raise DebbugsError("Debbugs returned an unexpected SOAP response")
 
-        # A valid but empty map means no matches. A malformed item is a protocol error.
+        # An empty map means no matches. Malformed content is a protocol error.
         statuses = []
         try:
-            for item in status_response.findall("*/{*}item"):
+            for item in _map_items(status_response):
                 if _is_nil(item):
                     continue
                 value = item.find("{*}value")

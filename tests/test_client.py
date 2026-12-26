@@ -10,7 +10,6 @@ from debbugs_graphql.client import BugNotFoundError, Client, DebbugsError
 SOAP = "{http://schemas.xmlsoap.org/soap/envelope/}"
 SOAP_ENCODING = "{http://schemas.xmlsoap.org/soap/encoding/}"
 DEBBUGS = "{urn:Debbugs/SOAP}"
-XSI = "http://www.w3.org/2001/XMLSchema-instance"
 
 
 def soap_body(content):
@@ -82,6 +81,50 @@ def test_base64_values_are_decoded(prefix, mock_post, soap_response):
     assert status.tags == ["patch", "café"]
     assert status.found_versions == ["é/1.2", "example/1.3"]
     assert json.loads(status.rest_attrs) == {"future_field": "métadata"}
+
+
+def with_base64_subject(content, text):
+    plain = "<d:subject>Example fix: café &amp; tea</d:subject>"
+    document = content.decode()
+    assert plain in document
+    encoded = f'<d:subject xsi:type="xsd:base64Binary">{text}</d:subject>'
+    return document.replace(plain, encoded).encode()
+
+
+def test_valid_base64_subject_is_decoded(mock_post, soap_response):
+    mock_post(with_base64_subject(soap_response, "T0s="))
+    assert Client().get_status(42).subject == "OK"
+
+
+@pytest.mark.parametrize("text", ["A", "café", "!@#$"])
+def test_invalid_base64_in_a_complete_status_is_an_error(
+    text, mock_post, soap_response
+):
+    mock_post(with_base64_subject(soap_response, text))
+    with pytest.raises(DebbugsError) as raised:
+        Client().get_statuses([42])
+    assert str(raised.value) == "Debbugs returned invalid bug status data"
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        "private error detail",
+        "<junk>private error detail</junk>",
+        '<item xsi:nil="true" />private error detail',
+        '<item xsi:nil="true" /><junk />',
+    ],
+)
+def test_malformed_status_map_is_not_reported_as_missing_bugs(content, mock_post):
+    mock_post(
+        soap_body(
+            '<get_statusResponse xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">'
+            f"<return>{content}</return></get_statusResponse>"
+        )
+    )
+    with pytest.raises(DebbugsError) as raised:
+        Client().get_status_results([42])
+    assert str(raised.value) == "Debbugs returned an invalid SOAP status map"
 
 
 def test_single_status_selects_requested_number(mock_post, soap_response):
@@ -162,33 +205,6 @@ def test_invalid_bug_numbers_do_not_call_tracker(number, mock_post):
             soap_body(
                 "<get_statusResponse><return><item><value><subject>private error detail"
                 "</subject></value></item></return></get_statusResponse>"
-            ),
-            200,
-            "Debbugs returned invalid bug status data",
-        ),
-        (
-            soap_body(
-                f'<get_statusResponse xmlns:xsi="{XSI}"><return><item><value>'
-                '<subject xsi:type="xsd:base64Binary">A</subject>'
-                "</value></item></return></get_statusResponse>"
-            ),
-            200,
-            "Debbugs returned invalid bug status data",
-        ),
-        (
-            soap_body(
-                f'<get_statusResponse xmlns:xsi="{XSI}"><return><item><value>'
-                '<subject xsi:type="xsd:base64Binary">café</subject>'
-                "</value></item></return></get_statusResponse>"
-            ),
-            200,
-            "Debbugs returned invalid bug status data",
-        ),
-        (
-            soap_body(
-                f'<get_statusResponse xmlns:xsi="{XSI}"><return><item><value>'
-                '<subject xsi:type="xsd:base64Binary">!@#$</subject>'
-                "</value></item></return></get_statusResponse>"
             ),
             200,
             "Debbugs returned invalid bug status data",

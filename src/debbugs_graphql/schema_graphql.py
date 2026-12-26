@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import copy
+
 import strawberry
 import strawberry.experimental.pydantic
 
@@ -32,6 +34,15 @@ class Status:
     fixed: strawberry.auto = strawberry.field(deprecation_reason="deprecated")
 
 
+def _copy_status(status: Status) -> Status:
+    """Copy a converted status so that duplicates do not share mutable lists."""
+    duplicate = copy.copy(status)
+    for name, value in vars(status).items():
+        if isinstance(value, list):
+            setattr(duplicate, name, value.copy())
+    return duplicate
+
+
 @strawberry.type
 class Query:
     @strawberry.field
@@ -49,10 +60,18 @@ class Query:
     )
     def status_results(self, bugnumbers: list[int]) -> list[Status | None]:
         results = client.client.get_status_results(bugnumbers)
-        return [
-            Status.from_pydantic(result) if result is not None else None
-            for result in results
-        ]
+        # Duplicate positions share one model, so convert it once and copy it after that.
+        converted: dict[int, Status] = {}
+        statuses: list[Status | None] = []
+        for result in results:
+            if result is None:
+                statuses.append(None)
+            elif (status := converted.get(id(result))) is not None:
+                statuses.append(_copy_status(status))
+            else:
+                converted[id(result)] = status = Status.from_pydantic(result)
+                statuses.append(status)
+        return statuses
 
 
 schema = strawberry.Schema(query=Query)

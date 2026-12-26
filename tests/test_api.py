@@ -5,8 +5,9 @@ from unittest.mock import Mock
 import httpx
 
 from debbugs_graphql import __main__
+from debbugs_graphql.client import client
 from debbugs_graphql.main import app
-from debbugs_graphql.schema_graphql import schema
+from debbugs_graphql.schema_graphql import Query, Status, schema
 
 
 def post_graphql(query, variables=None):
@@ -51,6 +52,23 @@ def test_graphql_http_preserves_legacy_queries_and_supports_ordered_results(
         }
     }
     assert post.call_count == 3
+
+
+def test_duplicate_status_results_are_equal_but_independent(mock_post, soap_response):
+    mock_post(soap_response)
+    model = client.get_status(42)
+
+    first, missing, second, third = Query().status_results([42, 404, 42, 42])
+    assert missing is None
+    for status in (first, second, third):
+        assert status == Status.from_pydantic(model)
+    assert first is not second is not third is not first
+
+    first.tags.append("changed")
+    first.found_versions.clear()
+    second.fixed_date.append(0)
+    second.subject = "changed"
+    assert third == Status.from_pydantic(model)
 
 
 def test_graphql_empty_batch_requires_no_upstream():
