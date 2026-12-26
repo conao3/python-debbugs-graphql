@@ -1,0 +1,61 @@
+{
+  "base": "7af15b99d5aa38e7cadcff29f001d5ab7e885d9a",
+  "environment": "Codex Cloud VM",
+  "python": "3.12.14",
+  "pytest": "9.2.0",
+  "command": "python -m pytest",
+  "clock": "perf_counter around each sequential fresh process",
+  "runs": [
+    {
+      "seconds": 4.714679,
+      "exit": 0,
+      "passed": 32
+    },
+    {
+      "seconds": 2.91409,
+      "exit": 0,
+      "passed": 32
+    },
+    {
+      "seconds": 1.117202,
+      "exit": 0,
+      "passed": 32
+    },
+    {
+      "seconds": 1.663217,
+      "exit": 0,
+      "passed": 32
+    },
+    {
+      "seconds": 1.353117,
+      "exit": 0,
+      "passed": 32
+    },
+    {
+      "seconds": 1.655349,
+      "exit": 0,
+      "passed": 32
+    },
+    {
+      "seconds": 1.503092,
+      "exit": 0,
+      "passed": 32
+    },
+    {
+      "seconds": 1.490583,
+      "exit": 0,
+      "passed": 32
+    },
+    {
+      "seconds": 1.769808,
+      "exit": 0,
+      "passed": 32
+    },
+    {
+      "seconds": 1.585648,
+      "exit": 0,
+      "passed": 32
+    }
+  ],
+  "median_seconds": 1.6204985
+}

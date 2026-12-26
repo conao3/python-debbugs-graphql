@@ -1,0 +1,36 @@
+{
+  "scope": [
+    "src/debbugs_graphql/__main__.py",
+    "src/debbugs_graphql/client.py",
+    "src/debbugs_graphql/main.py",
+    "src/debbugs_graphql/schema_graphql.py",
+    "src/debbugs_graphql/types.py",
+    "tests/conftest.py",
+    "tests/fixtures/status-response.xml",
+    "tests/test_api.py",
+    "tests/test_client.py"
+  ],
+  "findings": [
+    {
+      "title": "SOAP map validation",
+      "location": "src/debbugs_graphql/client.py:157-174",
+      "detail": "A 200 SOAP Body containing <get_statusResponse><return>broken</return></get_statusResponse> produces [None] for get_status_results([42]). The item search matches nothing, so malformed upstream data looks like an absent bug. Check the map structure and reject unexpected non-whitespace content while preserving an empty return element and nil values."
+    },
+    {
+      "title": "False positives in three error cases",
+      "location": "tests/test_client.py:170-196",
+      "detail": "Each invalid base64 value is the sole subject field of an incomplete status. Missing required fields produce the same error even if decoding is bypassed. All 12 response error cases pass with the mutation below. Replace only the subject in an otherwise valid fixture and verify a valid encoded control succeeds."
+    },
+    {
+      "title": "Unused sample type",
+      "location": "src/debbugs_graphql/schema_graphql.py:9-21",
+      "detail": "Book.get_books returns a fixed novel. No repository caller references the sample and the generated schema excludes Book. Check external Python imports before removal."
+    },
+    {
+      "title": "Repeated model conversion",
+      "location": "src/debbugs_graphql/schema_graphql.py:50-55",
+      "detail": "The client maps each bug number to one model, but the resolver converts that model again for each duplicate position. See 10wh.md for measured query costs and a resolver-local alternative."
+    }
+  ],
+  "negative_checks": "No wholly vacuous tests, redundant wrappers, code-restating comments or fixed sleeps identified. Deprecated fields remain in the GraphQL contract. The single-status client checks the returned number and raises on absence."
+}

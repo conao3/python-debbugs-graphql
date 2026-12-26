@@ -1,0 +1,111 @@
+debbugs-graphql = debbugs_graphql.__main__:main()
+--host 127.0.0.1  --port 8000 (int)  --reload (flag, default false)
+debbugs_graphql.main:app (FastAPI)
+debbugs_graphql.main:graphql_app (GraphQLRouter at /graphql)
+
+debbugs_graphql.client
+DebbugsError(Exception)
+BugNotFoundError(DebbugsError)
+client = Client() with url and headers
+debbugs_graphql.client Client()
+debbugs_graphql.client Client.get_status(self, bugnumber: int) -> debbugs_graphql.types.Status
+debbugs_graphql.client Client.get_statuses(self, bugnumbers: list[int]) -> list[debbugs_graphql.types.Status]
+debbugs_graphql.client Client.get_status_results(self, bugnumbers: list[int]) -> list[debbugs_graphql.types.Status | None]
+debbugs_graphql.types Status(*, affects: str | None = None, archived: int, blockedby: str | None = None, blocks: str | None = None, bug_num: int, date: int, done: str = '', fixed_versions: list[str] | None = None, forwarded: str | None = None, found_versions: list[str] | None = None, last_modified: int, location: str, mergedwith: str | None = None, msgid: str, originator: str, owner: str | None = None, package: str, pending: str, severity: str, source: str, subject: str, summary: str | None = None, tags: list[str] | None = None, unarchived: str | None = None, rest_attrs: str, log_modified: int, keywords: str | None = None, fixed_date: list[int] | None = None, found_date: list[str] | None = None, id: int, found: str | None = None, fixed: int | None = None) -> None
+
+debbugs_graphql.schema_graphql
+Book(title: str, author: str), Book.get_books() (Python only)
+Status.from_pydantic, Query.status, Query.statuses, Query.status_results
+schema (GraphQL SDL)
+
+type Query {
+  status(bugnumber: Int!): Status!
+  statuses(bugnumbers: [Int!]!): [Status!]!
+
+  """Return one result per bug number, with null for missing bugs."""
+  statusResults(bugnumbers: [Int!]!): [Status]!
+}
+
+type Status {
+  """Packagenames, see 'affects'-field in control-BTS manual"""
+  affects: String
+
+  """The bug is archived or not"""
+  archived: Int!
+
+  """Bugreports this bug is blocked by"""
+  blockedby: String
+
+  """Bugreports this bug blocks"""
+  blocks: String
+
+  """The bugnumber"""
+  bugNum: Int!
+
+  """Date of bug creation"""
+  date: Int!
+
+  """Maintainer who closed the bug, or empty string if it's not closed"""
+  done: String!
+
+  """Version Numbers, can be empty even if the bug is fixed"""
+  fixedVersions: [String!]
+
+  """some URL, sometimes an email address"""
+  forwarded: String
+
+  """Version Numbers"""
+  foundVersions: [String!]
+
+  """Date of last update"""
+  lastModified: Int!
+
+  """Always 'db-h' or 'archive'"""
+  location: String!
+
+  """The bugs this bug was merged with"""
+  mergedwith: String
+
+  """Message ID of the bugreport"""
+  msgid: String!
+
+  """Submitter of the bugreport"""
+  originator: String!
+
+  """default: empty, otherwise: who is responsible for fixing"""
+  owner: String
+
+  """Package of the Bugreport"""
+  package: String!
+
+  """Either 'pending' or 'done'"""
+  pending: String!
+
+  """Severity of the bugreport"""
+  severity: String!
+
+  """Source package of the Bugreport"""
+  source: String!
+
+  """Subject/Title of the bugreport"""
+  subject: String!
+
+  """Arbitrary text"""
+  summary: String
+
+  """Tags of the bugreport"""
+  tags: [String!]
+
+  """Has the bug been unarchived and can be archived again"""
+  unarchived: String
+
+  """unknown attrs"""
+  restAttrs: String!
+  logModified: Int! @deprecated(reason: "deprecated")
+  keywords: String @deprecated(reason: "deprecated")
+  fixedDate: [Int!] @deprecated(reason: "deprecated")
+  foundDate: [String!] @deprecated(reason: "deprecated")
+  id: Int! @deprecated(reason: "deprecated")
+  found: String @deprecated(reason: "deprecated")
+  fixed: Int @deprecated(reason: "deprecated")
+}
